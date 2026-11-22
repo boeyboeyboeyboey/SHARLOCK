@@ -1,211 +1,149 @@
 # Sharlock Hub
 
-**Backup API keys:** the news (Guardian) and AI caller (Gemini) keys are free-tier and can hit their daily limit. The submitted `SharlockHub/.env` (in the submission zip) holds commented-out backup keys under "Backup Guardian API Key" and "Backup Gemini API Keys"; copy one into `GUARDIAN_API_KEY` or `LLM_API_KEY` and restart `pnpm dev`. Keys are not stored in this repository.
+A gamified cybersecurity learning site. You play Sharlock, a capybara detective in 1880s London, walking a 3D harbour town and entering buildings that each hold a short game about one security topic. Instructors run classes and see their students' results; administrators set up schools, classes and staff.
 
-IS216 Web Application Development 2, Group 7: Boey, Keane, Eric, Russell, Xin Lei and Athithya.
+Built in seven weeks (September to November 2026) by a team of six for IS216 Web Application Development 2.
 
-Sharlock Hub is a gamified cybersecurity learning site. Students explore a 3D wharf (or a 2D map) and play short games that each teach one security topic. Instructors run classes and see results. Administrators set up schools, classes and staff.
+[![Presentation video](https://img.youtube.com/vi/G7RfdOOov54/maxresdefault.jpg)](https://youtu.be/G7RfdOOov54)
 
-- **Git repository:** https://github.com/boeyboeyboeyboey/SHARLOCK
-- **Presentation video:** https://youtu.be/G7RfdOOov54
-- **Home page once running:** http://localhost:5173
+[Watch the presentation and demo](https://youtu.be/G7RfdOOov54)
 
-**Why it runs locally instead of being deployed:** we did not have enough time to deploy the app and test it properly once hosted. Since hosting is optional, we judged the time and effort not worth the tradeoff and spent it refining the application and its UX instead. Two things would have made hosting costly:
+## Stack
 
-- **AI key:** a hosted copy would share our one free-tier Gemini key among every visitor, and it could run out mid-grading. Run locally, you can put your own key in `.env` if ours hits its limit.
-- **Multiplayer:** wharf presence and Botnet Tag need an Express server that stays running and holds WebSocket connections. Free serverless hosting such as Vercel cannot do that, so in practice one of our laptops would have had to run the server for multiplayer to work, and making that reliable would have taken a lot of extra work.
+| Layer         | Tools                                                                       |
+| ------------- | --------------------------------------------------------------------------- |
+| Client        | Vue 3 (`<script setup>`), Vite, Pinia, Vue Router, Axios, Bootstrap 5.3     |
+| 3D            | Babylon.js 9 with Havok physics; `@panzoom/panzoom` for the 2D fallback map |
+| Server        | Node 24, Express 5, Mongoose 9, MongoDB                                     |
+| Real-time     | `ws` WebSockets for live classmates on the map and the multiplayer game     |
+| External APIs | Guardian Open Platform (news), Google Gemini (AI caller in one game)        |
+| Testing       | Vitest, Vue Test Utils, Supertest, Playwright, throwaway MongoDB per run    |
+| Repo          | pnpm workspace (`client`, `server`) with one lockfile                       |
 
-## 1. Requirements
+## Architecture
 
-- Node.js 24.12.0 or later 24.x
-- Google Chrome (the end-to-end tests install their own Chromium in §5)
-- An internet connection (packages, the MongoDB Atlas database, the news and AI APIs)
-
-The `.env` files hold the database connection and API keys, so they are not in this repository; markers received them in the submission zip. For a fresh clone, run `pnpm setup:env` after installing, then set `MONGO_URI` in the root `.env` (or run `pnpm db:local` in a second terminal and use `mongodb://127.0.0.1:27018/sharlock_dev`).
-
-## 2. Set up and run
-
-In a terminal inside the repository folder:
-
-```sh
-npm install --global pnpm@12.3.4   # skip if you already have pnpm 12; the project pins its version
-pnpm install --frozen-lockfile
-pnpm dev
+```mermaid
+flowchart LR
+  subgraph Browser
+    Vue[Vue 3 SPA] --> Hub[Babylon.js 3D wharf]
+    Vue --> Town[2D Panzoom town]
+    Vue --> Games[Game UIs]
+  end
+  Vue -- "REST /api (cookie + CSRF header)" --> API[Express 5]
+  Vue -- WebSocket --> WS[Presence + Botnet Tag]
+  API --> Attempts[Attempts contract]
+  Attempts --> Rules[Per-game rules and scoring]
+  API --> Mongo[(MongoDB)]
+  WS --> Mongo
+  API --> Guardian[Guardian API]
+  API --> Gemini[Gemini]
 ```
 
-Open **http://localhost:5173** (use `localhost`, not `127.0.0.1`). The API runs on port 3000.
+Each feature owns a folder on both sides: `client/src/features/<id>/` or `client/src/games/<id>/` for the UI, and `server/src/modules/<id>/` or `server/src/modules/games/<id>/` for routes, services and rules. Most modules have a README explaining their design and security choices. [docs/CODEBASE-GUIDE.md](docs/CODEBASE-GUIDE.md) maps the whole codebase.
 
-No email is sent. When you register a new account, the six-digit verification code is printed in the `pnpm dev` terminal (`[mail:dev] Verification code for ...`).
+## Engineering notes
 
-## 3. Accounts
+### The server decides every score
 
-The demo accounts for the shared database were given to the markers with the submission and are not published here. Sign in with the username or the email.
+All five scored games save through one shared [attempts module](server/src/modules/attempts/README.md). The server creates the attempt, picks the player, class and ruleset, checks each action against private game state and calculates the score. The browser never sends totals, and answers never reach the client bundle. Each game registers its rules with the module, so a new game adds rules without writing its own saving code. A cybersecurity app that trusted browser scores would teach the wrong lesson.
 
-One account is signed in on one browser at a time: signing in elsewhere signs the first one out. Use an incognito window or another Chrome profile for a second account. To see a join request: register a new student, enter the class invitation code (shown on the instructor's class page) from the Menu, then approve it as the instructor.
+### Accounts and sessions
 
-## 4. What to look at
+- Passwords are hashed with Argon2id.
+- Sessions live in MongoDB behind an HttpOnly, SameSite cookie, with idle and absolute timeouts. The course exercises stored a Bearer token in localStorage; we chose the cookie to keep tokens out of reach of XSS.
+- Every state-changing request, login and logout included, needs a CSRF token and an expected origin.
+- One account holds one session. A new login ends the old one, and the signed-out tab says why. The newest login wins, so a stolen session can't lock the owner out.
+- Login, recovery and class-join endpoints are rate-limited. Failures are generic, so they can't be used to find out which accounts exist.
 
-- **CLI Cyber Defender**
-  - Route: `/games/cli-cyber-defender`
-  - Topic: incident triage: logs, firewall blocks, isolating hosts
-- **The Phishing Post-Mortem**
-  - Route: `/games/phishing-post-mortem`
-  - Topic: spotting phishing: lookalike domains, spoofing, link mismatch
-- **SQL Injection Arcade**
-  - Route: `/games/sql-injection-arcade`
-  - Topic: SQL injection and bound parameters as the fix
-- **LLM Social Engineering Simulator**
-  - Route: `/games/social-engineering-simulator`
-  - Topic: impersonation under pressure and verifying requests
-- **Clearance Tower**
-  - Route: `/games/clearance-tower`
-  - Topic: access control: DAC, Bell-LaPadula and RBAC
-- **Botnet Tag**
-  - Route: `/games/botnet-tag`
-  - Topic: how worms spread and why patching stops them (multiplayer)
-- **The Sharlock Times**
-  - Route: `/games/threat-briefing`
-  - Topic: current threat news and the OWASP Top 10
+### Permissions by class
 
-Walk to a building and press Enter (or E in 2D), or open **Menu → Places**. Phones, browsers without WebGL2 and slower laptops open the 2D map automatically, with a notice saying so; **Try 3D anyway** or the **3D | 2D** switch changes it. Every game works in both.
+Schools contain classes, and students join a class with an invitation code that an instructor approves. Every query is scoped to the signed-in user: instructors see only their assigned classes, and leaderboards show only usernames, avatars and scores for the viewer's own class. Integration tests ask for other classes', students' and attempts' IDs directly to check they are refused.
 
-**Intros and help:** the story intro and control hints play on first visit to the 3D wharf. To see them again: **Menu → Settings → Replay intro** or **Show controls**. Each game opens its rules on first play; the **How to play** button in every game reopens them.
+### Password recovery without email
 
-**Data and APIs:** MongoDB Atlas through Express and Mongoose; the Guardian Open Platform for The Sharlock Times (cached 30 minutes); Google Gemini plays the caller in the Social Engineering Simulator (scripted lines if it is unavailable); WebSockets for classmates on the wharf and Botnet Tag rounds.
+The app sends no email, so staff confirm a student's identity through school channels and issue a recovery link. The link is random, expires, works once and is stored only as a hash. Using it revokes every session. New administrators get an audited one-time activation link; existing accounts are never promoted.
 
-**Note on the submitted `.env`:** the four `LLM_COLLEAGUE_*` lines are commented out on purpose. They point at a teammate's private model server that you cannot reach. With them off, the in-game colleague in the Social Engineering Simulator uses scripted lines; everything else is unaffected.
+### 3D in a Vue app
 
-## 5. Testing
+The home page is a Babylon.js scene with a follow camera, physics, NPC dialogue, a voiced intro and ambient sound. Phones, browsers without WebGL2 and slower laptops get the 2D pixel map instead, with a notice and a **Try 3D anyway** button. Only one is mounted at a time, and the scene is fully disposed when you leave the page. Every 3D destination has a matching DOM button for keyboard users, screen readers and tests. Reduced-motion settings are respected.
 
-Each test run creates and deletes its own temporary database and never touches the demo data. The first run needs internet: it downloads a MongoDB server (about 141 MB) into `.cache/mongodb`, which adds a few minutes. Warnings in the output (jsdom "Not implemented", Mongoose deprecation notices) are expected; the pass counts are what matter.
+Game rooms started as live 3D scenes and were replaced with still images: load time on student laptops mattered more than a second 3D scene per game.
+
+### Multiplayer
+
+Classmates see each other walking around the map over one WebSocket per tab. The server places each student in their own class and sends only username, avatar, outfit and position under a per-connection ID, never emails or user IDs. It rechecks the session and class membership while connected and disconnects on sign-out or removal.
+
+Botnet Tag is a live tag game for 3 to 8 players (bots fill empty slots). Positions, tags and the patch-station puzzles are all decided on the server, and each player's snapshot carries only their own puzzle.
+
+### An LLM in a security game
+
+In the Social Engineering Simulator, Gemini plays a caller trying to talk you out of a training code. The prompts stay on the server, transcripts are length-limited, and the model has no tools or account access. The server decides whether you leaked the code; the model's reply is never trusted for the outcome. If Gemini fails or is unavailable, human-written scripted lines take over.
+
+### Testing
+
+| Suite                   | Covers                                                                | Last run (5 November 2026) |
+| ----------------------- | --------------------------------------------------------------------- | -------------------------- |
+| `pnpm test:unit`        | Vue components, game rules, server logic                              | 2,802 passed               |
+| `pnpm test:integration` | API routes, permissions, saving                                       | 400 passed                 |
+| `pnpm test:e2e`         | 35 Playwright specs covering user journeys at phone and desktop sizes | 448 passed, 48 skipped     |
+
+Integration and E2E runs start their own MongoDB with a `_test` name and refuse to clean any other database. E2E runs its own copy of the app on ports 3001 and 5174. The skipped tests apply to only one screen size.
+
+## The games
+
+| Game                             | What it teaches                                                                                       | Built by |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- | -------- |
+| CLI Cyber Defender               | Incident triage in a fictional terminal: logs, firewall blocks, isolating hosts                       | Xin Lei  |
+| The Phishing Post-Mortem         | Lookalike domains, spoofed senders, link mismatch; rounds generated on the server from a private seed | Athithya |
+| SQL Injection Arcade             | SQL injection and bound parameters, using a teaching parser that never runs a real query              | Keane    |
+| LLM Social Engineering Simulator | Impersonation under pressure and verifying requests                                                   | Eric     |
+| Clearance Tower                  | Access control models: DAC, Bell-LaPadula, RBAC                                                       | Russell  |
+| Botnet Tag                       | How worms spread and why patching stops them (multiplayer)                                            | Boey     |
+| The Sharlock Times               | Current threat news from the Guardian, plus the OWASP Top 10                                          | Boey     |
+
+## Team
+
+- Boey: platform (accounts, sessions, classes, recovery, admin, audit log, attempts contract, leaderboards, progress), the 3D wharf and 2D town, live presence, The Sharlock Times, Botnet Tag, and integrating every game into the shared contracts. 406 of the 524 commits.
+- Keane, Xin Lei, Athithya, Eric and Russell: one game each, as listed above.
+
+### How we used AI
+
+We used Codex and Claude Code mainly as planners and tutors. The team brought the ideas and concept art, argued the technical plans through with the AI, wrote the first versions by hand and turned to AI for debugging when stuck. AI wrote most of the tests, the 3D models (from our Photoshop references), the NPC dialogue and lore script, and the final security and code reviews. Six people with AI agents in one repo risked agents overwriting each other's work, so [agents.md](agents.md) sets the rules every agent followed: read the project context first, plan before coding, edit only agreed files, never touch another contributor's module.
+
+The process records are kept in [docs/process/](docs/process/): the task board with every approval and verification result ([TASKS.md](docs/process/TASKS.md)), plus design specs, implementation plans and bug logs. [DESIGN.md](DESIGN.md) and [CODE_STYLE.md](CODE_STYLE.md) hold the shared design and readability rules.
+
+## Run it locally
+
+The app runs on localhost only. A hosted copy would share one free-tier Gemini key among every visitor, and the WebSocket server needs a long-running process that free serverless hosting doesn't provide.
+
+Requirements: Node.js 24.12 or later 24.x, and Chrome.
 
 ```sh
-pnpm exec playwright install chromium   # once, before the end-to-end tests
+npm install --global pnpm@12.3.4
+pnpm install --frozen-lockfile
+pnpm setup:env      # creates .env files from the templates
+pnpm db:local       # in a second terminal: local MongoDB on port 27018
+pnpm dev            # client on :5173, API on :3000
+```
+
+Set `MONGO_URI=mongodb://127.0.0.1:27018/sharlock_dev` in the root `.env`, then open http://localhost:5173 (use `localhost`, not `127.0.0.1`). Two keys are optional:
+
+- `GUARDIAN_API_KEY` ([free from the Guardian](https://open-platform.theguardian.com/access/)): without it, the Times shows a labelled sample edition.
+- `LLM_API_KEY` (Gemini): without it, the Social Engineering caller uses scripted lines.
+
+No email is sent: the six-digit verification code for a new account is printed in the `pnpm dev` terminal. One account holds one session, so use an incognito window to sign in as a second user.
+
+To run the tests:
+
+```sh
+pnpm exec playwright install chromium   # once
 pnpm test:unit
 pnpm test:integration
-pnpm test:e2e
+pnpm test:e2e --workers=1               # about 80 minutes; heavy 3D tests can time out in parallel
 ```
 
-Last results, 5 November 2026:
+The first test run downloads a MongoDB server (about 141 MB) into `.cache/mongodb`. If the page goes blank with `504 Outdated Optimize Dep`, stop `pnpm dev`, delete `client/node_modules/.vite` and start again.
 
-- `pnpm test:unit`
-  - Checks: Vue components, game rules and server logic
-  - Time: about 1 minute
-  - Result: 2,802 passed
-- `pnpm test:integration`
-  - Checks: API routes, permissions and saving
-  - Time: about 3 minutes
-  - Result: 400 passed
-- `pnpm test:e2e`
-  - Checks: user journeys in Chrome at phone and desktop sizes (Playwright)
-  - Time: about 80 minutes
-  - Result: 448 passed, 48 skipped (496 tests)
+## Credits
 
-Skipped end-to-end tests are checks that apply to only one screen size. The 3D and game tests are heavy: on a slower laptop some may time out when run in parallel; `pnpm test:e2e --workers=1` runs them one at a time, which is how all 448 passed for us. For a one-minute check, run `pnpm test:e2e tests/e2e/auth.spec.js --workers=1` (6 tests).
-
-`test:e2e` runs its own copy of the app on ports 3001 and 5174, so `pnpm dev` can stay running. End-to-end specs are in `tests/e2e/`, for example `auth.spec.js` (register, verify, sign in and out), `cohorts.spec.js` (join a class, instructor approves), each game's own spec, `hub.spec.js` and `town-walk.spec.js`.
-
-## 6. Troubleshooting
-
-- **Blank page or `504 Outdated Optimize Dep`:** stop `pnpm dev`, run `rm -rf client/node_modules/.vite`, start it again.
-- **Port 3000 or 5173 in use:** close the other program using it, then run `pnpm dev` again.
-
-## 7. How AI was used
-
-### AI coding assistants
-
-- **Codex:** GPT-6.1 Sol and GPT-6 Astra.
-- **Claude Code:** Claude Opus 5.5 and Claude Sonnet 5.5.
-
-#### Why we chose these models
-
-We researched benchmarks to choose models at the frontier of coding and cybersecurity, aiming for the best guidance on clean code, an organised database and an efficient app hardened against vulnerabilities (e.g. [SWE-bench](https://www.swebench.com/SWE-bench/) and [CyberGym](https://www.cybergym.io/cybergym/)).
-
-**We used these models mainly as planners and guides, rather than letting them write the whole app; our workflow is described below.**
-
-#### How we worked with AI
-
-1. **Start with an idea.** We supplied an idea, goal or our own concept art and asked AI to develop a detailed, feasible feature proposal.
-2. **Work out a technical plan.** AI suggested technologies, explained unfamiliar techniques and broke implementation into steps.
-3. **Back-and-forth discussion.** We challenged AI's ideas and it challenged ours, revising the plan until we were satisfied.
-4. **Write the first version.** We wrote the first version and bug fixes by hand from the agreed plan. AI-generated parts are listed below.
-5. **Try the app and solve problems.** We tried debugging ourselves first (with some head-scratching and occasional swearing, LOL...). AI was a last resort when unfamiliar technologies or connected features left us stuck. Wherever possible, we asked for explanations so we could make fixes ourselves and avoid implementing “spaghetti code”.
-6. **Set limits for the agents.** Our Markdown instructions (`agents.md`, `CLAUDE.md`, in the Git repository) told agents to read project context, seek approval before coding, edit only agreed files, preserve teammates' work and ask before scope changes, commits or pushes.
-
-#### Specific AI uses
-
-- **Website and database:** planned API routes, database structures, permissions, class management and scoring.
-- **2D town and mobile layouts:** recommended Panzoom and planned support for smaller screens, keyboards and touch controls.
-- **3D Wharf:**
-  - Suggested adding 3D, recommended Babylon.js and assessed how it could fit into the existing 2D app.
-  - Generated 3D models from our artwork ideas and references we drew in Photoshop.
-  - Explained animation, textures, lighting, physics, movement and camera controls.
-  - Planned multiplayer, performance, loading, cleanup and the 2D fallback.
-  - Wrote the NPC dialogue and lore script.
-- **Games and news:** developed game concepts and technical plans covering database connections and complex styling, and suggested the Guardian API.
-- **Tests:** wrote unit, component, integration and end-to-end tests, and explained what they check.
-- **Security and code review:** proposed security controls and performed final reviews to catch overlooked bugs and security issues.
-- **Performance and tooling:** suggested improvements, refined existing code and cleaned up tools and outdated dependencies.
-- **Written content:** refined instructions, scenarios, hints and explanations.
-
-### AI-generated images and audio
-
-- **ChatGPT ImageGen:** generated the avatars and skyline imagery.
-- **Gemini image generation:** generated the game room backgrounds.
-- **Gemini Lyria:** generated music and some sound effects.
-
-### AI inside the application
-
-The Social Engineering Simulator calls Gemini from the server to generate fictional caller replies. Human-written scripted replies are used if requests fail or Gemini is unavailable. Server code controls rules and scoring.
-
-### AI used for the presentation
-
-We used AI to:
-
-- Generate the initial slides, which we edited.
-- Record gameplay.
-- Combine our recordings, gameplay and slides, and synchronise their timing.
-
-## 8. Credits
-
-The same credits are also in `CREDITS.md`. Versions and licences were read from each package's own `package.json` on 27 October 2026.
-
-**Team and ownership.** Game scenarios, rules, puzzles and copy were written by the team.
-
-- **Boey:** platform (accounts, classes, recovery, admin, saving results, profile), 3D wharf, The Sharlock Times, Botnet Tag
-- **Keane:** SQL Injection Arcade
-- **Xin Lei:** CLI Cyber Defender
-- **Athithya:** The Phishing Post-Mortem
-- **Eric:** LLM Social Engineering Simulator
-- **Russell:** Clearance Tower
-
-**Client libraries:** vue 3.5.42, vue-router 4.6.4, pinia 3.0.4, axios 1.20.0, bootstrap 5.3.8, @popperjs/core 2.11.8, @panzoom/panzoom 4.6.2 (2D map camera), @phosphor-icons/vue 2.2.1 (all MIT); @babylonjs/core 9.31.0 (3D wharf, Apache-2.0); @babylonjs/havok 1.3.14 (3D physics, MIT).
-
-**Server libraries:** express 5.2.1, mongoose 9.10.1, express-session 1.19.0, connect-mongo 6.0.0, express-rate-limit 8.7.0, argon2 0.45.1 (password hashing), parse5 8.0.1, ws 8.22.0 (WebSockets), nodemon 3.1.14 (all MIT); mongodb 7.6.0 and mongodb-connection-string-url 7.0.2 (Apache-2.0); csrf-sync 4.2.1 (ISC); dotenv 17.4.2 (BSD-2-Clause).
-
-**Tooling:** vite 8.3.0, @vitejs/plugin-vue 6.0.9, vitest 5.0.1, @vue/test-utils 2.5.0, jsdom 27.4.0, supertest 7.2.2, mongodb-memory-server-core 11.2.0, eslint 10.10.0 with @eslint/js, eslint-plugin-vue, eslint-config-prettier and globals, prettier 3.9.6, concurrently 10.0.5 (all MIT); @playwright/test 1.63.0 (Apache-2.0).
-
-**Fonts** (SIL Open Font License 1.1, self-hosted through `@fontsource`): Pixelify Sans, DotGothic16 (Fontworks), Silkscreen, Azeret Mono, and Libre Baskerville 5.3.0 (Copyright 2012 The Libre Baskerville Project Authors).
-
-**Images**
-
-- Town sprites and placeholder images (`client/public/images/`): original code-drawn pixel art.
-- Capybara avatar portraits (`client/public/images/avatars/`): AI-generated with Codex's image tool at Boey's request, 14 October 2026.
-- Game room stills (`client/public/interiors/`): AI-generated by Boey with Gemini image generation, 1 November 2026, under Google's generative AI terms; cropped and resized to 1600 × 900 WebP.
-- 3D wharf scene and capybara rig: procedural code, no external model files.
-- Skyline plates (`client/public/hub/plates/`): AI-generated by Boey with ChatGPT ImageGen, under OpenAI's terms.
-- Guardian "Powered by" logo: the official [Guardian logo](https://www.theguardian.com/open-platform/logos), used per the Guardian's terms.
-
-**Audio**
-
-- 3D wharf ambience (`hub-ambience.mp3`): AlexLane, [Freesound 530210](https://freesound.org/people/AlexLane/sounds/530210/), CC0 1.0; excerpted, looped, denoised and loudness-normalised.
-- Lore intro (`lore-intro.mp3`) and the game themes in `client/public/audio/games/` (CLI, Phishing, SQL, Social Engineering, Clearance Tower, Botnet Tag round and final 30 s), plus `sfx-win.mp3`: AI-generated by Boey with Google Lyria (Gemini), 29 October to 1 November 2026, from text prompts only. They carry Google's SynthID watermark and are used under Google's generative AI terms; trimmed, looped and loudness-normalised.
-- `sfx-correct`, `sfx-wrong`, `sfx-lose` and `sfx-click`: made by Boey in jsfxr (sfxr.me), 1 November 2026.
-- Botnet Tag sound effects and the wharf footsteps and gas-lamp hiss: original Web Audio code, no audio files.
-- 2D town soundtrack (`sharlock-bgm.mp3`) and newspaper music (`Lo-fi_8-bit_coffee_s_1-1789752418868.mp3`): AI-generated by Boey with Google Lyria (Gemini), under Google's generative AI terms.
-
-**Data and content**
-
-- Articles in The Sharlock Times come from the Guardian Open Platform API, under its [access terms](https://open-platform.theguardian.com/access/) and [terms and conditions](https://www.theguardian.com/open-platform/terms-and-conditions). The sample edition shown without a key is original fiction.
-- The OWASP Top 10:2025 reference adapts the work of the OWASP Top 10 Team under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); summaries are simplified and the town examples are original.
-- Course material from CS440 Cybersecurity Fundamentals and WAD2 informed the learning objectives; no slide content is reproduced.
+Libraries, fonts, images, audio and data sources, with versions and licences, are listed in [CREDITS.md](CREDITS.md). AI-generated assets: avatars and skyline (ChatGPT ImageGen), game room backgrounds (Gemini), music and some sound effects (Gemini Lyria). News articles come from the Guardian Open Platform; the OWASP Top 10:2025 reference adapts the OWASP Top 10 Team's work under CC BY 3.0.

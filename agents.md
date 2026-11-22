@@ -192,7 +192,7 @@ Documentation-only changes need links/anchors, synchronized specifications, trut
 - During explicitly permitted implementation, keep any approved documentation changes within the same file scope. Update the instructor README when setup, usage or testing changes, and `CREDITS.md` for newly supplied assets.
 - Prefer clear names, cohesive functions, straightforward control flow, feature-local state and thin route handlers in plans. Preserve behaviour and security contracts. Do not use readability work as permission for unrelated refactoring.
 - Cite actual course filenames and slide/page numbers for course-derived claims.
-- Markdown in this repository is limited to `README.md`, `CREDITS.md`, `agents.md` and `CLAUDE.md`. Do not add module READMEs or other documentation files unless the user asks.
+- Markdown in this repository is `README.md`, `CREDITS.md`, `agents.md`, `CLAUDE.md`, `DESIGN.md`, `CODE_STYLE.md`, the module READMEs, `docs/` and the archived process records in `docs/process/` (task board, plans, specs). Do not add other documentation files unless the user asks.
 - Preserve contributor ownership, earlier decisions and historical evidence. Distinguish human-written implementation from AI plans, explanations, generated outputs and reviews; never invent approval, acceptance, provenance, test results, commits or pushes.
 - Credit sources and licences for added libraries, assets and external content. Do not infer a missing attribution from an AI model's guess.
 - Reports should state proposed steps or actual permitted edits, checks run, limits and the next action. Never describe a technical plan as an implemented or verified feature.
