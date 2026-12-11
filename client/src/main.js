@@ -20,6 +20,11 @@ import {
   resolveEnrollmentDestination,
 } from './features/cohorts/journey.js'
 
+if (import.meta.env.MODE === 'demo') {
+  const { installDemo } = await import('./demo/install.js')
+  installDemo(api)
+}
+
 captureInvitationCodeFromLocation()
 
 const app = createApp(App)

@@ -16,6 +16,7 @@
     "dev:client": "pnpm --filter @sharlock/client dev",
     "dev:server": "pnpm --filter @sharlock/server dev",
     "build": "pnpm --filter @sharlock/client build",
+    "build:demo": "pnpm --filter @sharlock/client build:demo",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
