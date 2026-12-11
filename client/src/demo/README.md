@@ -21,6 +21,7 @@ The normal `pnpm dev` and `pnpm build` do not include any of this code. The demo
 - `routes/social.js` runs the server's shift service with no LLM configured, so every shift is scripted.
 - `sockets/botnetTag.js` runs the server's Botnet Tag round code in the browser: the guest plus bots. `sockets/presence.js` reports the guest alone.
 - Nothing is saved. Results show as not saved, and a reload forgets runs in progress.
+- `notice.js` shows a one-time note about what is switched off. `townMode.js` opens phones in the 3D wharf unless a 2D or 3D choice is already saved.
 - `shims/` holds a pure-JS SHA-256 and random helpers in place of `node:crypto`, a `Buffer` subset in `globals.js`, and schema-only `mongoose` stand-ins. Attempt state and rulesets read these at import time.
 
 ## Running it locally

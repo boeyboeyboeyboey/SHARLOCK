@@ -1,6 +1,7 @@
 import './shims/globals.js'
 import { demoAdapter } from './adapter.js'
 import { showDemoNotice } from './notice.js'
+import { preferHubOnPhones } from './townMode.js'
 import { BotnetTagDemoSocket } from './sockets/botnetTag.js'
 import { PresenceDemoSocket } from './sockets/presence.js'
 
@@ -13,6 +14,7 @@ const FAKE_SOCKETS = [
 export function installDemo(api) {
   api.defaults.adapter = demoAdapter
   showDemoNotice()
+  preferHubOnPhones()
 
   const RealWebSocket = globalThis.WebSocket
   globalThis.WebSocket = class DemoWebSocket {
