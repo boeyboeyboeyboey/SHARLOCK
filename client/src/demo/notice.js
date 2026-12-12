@@ -33,10 +33,10 @@ export function showDemoNotice() {
   text.style.margin = '0'
   const title = document.createElement('strong')
   title.style.display = 'block'
-  title.textContent = 'Proof-of-concept demo, no server'
+  title.textContent = 'This is a server\u2011less proof of concept'
   text.append(
     title,
-    'All six games and the Times run in your browser, with bots, scripted chat and a sample news edition. Nothing is saved. The full Sharlock adds accounts, class leaderboards, live multiplayer, AI chat and a live news feed, so those panels show as unavailable here.',
+    'Some features are simulated, and sign\u2011in, saving and leaderboards are switched off.',
   )
 
   const close = document.createElement('button')
