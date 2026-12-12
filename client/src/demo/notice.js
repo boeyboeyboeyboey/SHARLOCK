@@ -31,8 +31,13 @@ export function showDemoNotice() {
 
   const text = document.createElement('p')
   text.style.margin = '0'
-  text.textContent =
-    'Offline demo: all six games and the Times run in your browser. Nothing is saved, and sign-in, profiles, classes and leaderboards are switched off, so those panels show as unavailable.'
+  const title = document.createElement('strong')
+  title.style.display = 'block'
+  title.textContent = 'Proof-of-concept demo, no server'
+  text.append(
+    title,
+    'All six games and the Times run in your browser, with bots, scripted chat and a sample news edition. Nothing is saved. The full Sharlock adds accounts, class leaderboards, live multiplayer, AI chat and a live news feed, so those panels show as unavailable here.',
+  )
 
   const close = document.createElement('button')
   close.type = 'button'
