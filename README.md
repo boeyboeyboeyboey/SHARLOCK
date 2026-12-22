@@ -1,4 +1,6 @@
-# Sharlock Hub
+# Sharlock Hub 
+
+Demo Site here: https://boeyboeyboeyboey.github.io/SHARLOCK/
 
 A gamified cybersecurity learning site. You play Sharlock, a capybara detective in 1880s London, walking a 3D harbour town and entering buildings that each hold a short game about one security topic. Instructors run classes and see their students' results; administrators set up schools, classes and staff.
 
